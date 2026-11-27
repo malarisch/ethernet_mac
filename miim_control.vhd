@@ -56,6 +56,7 @@ architecture rtl of miim_control is
 		WRITE_GIGABIT_AUTONEG,
 		WRITE_SOFTRESET,
 		WRITE_LXT973_PORT_CONFIG,
+		WRITE_LXT973_CONTROL,
 		WAIT_POLL,
 		READ_STATUS,
 		READ_SPEED_10_100,
@@ -82,6 +83,19 @@ architecture rtl of miim_control is
 		power_down               => '0',
 		isolate                  => '0',
 		restart_auto_negotiation => '0',
+		duplex_mode              => '1',
+		enable_collision_test    => '0',
+		unidirectional_enable    => '0'
+	);
+	constant control_register_lxt973 : t_control_register := (
+		reset                    => '0',
+		loopback                 => '0',
+		speed_10_100             => '1',
+		speed_1000               => '0',
+		auto_negotiation_enable  => '1',
+		power_down               => '0',
+		isolate                  => '0',
+		restart_auto_negotiation => '1',
 		duplex_mode              => '1',
 		enable_collision_test    => '0',
 		unidirectional_enable    => '0'
@@ -192,10 +206,22 @@ begin
 						miim_we_o <= '1';
 						if (miim_ack_i = '1') then
 							miim_req_o <= '0';
-							init_done       <= TRUE;
 							state <= WAIT_ACK_LOW;
-							after_ack_state <= WAIT_POLL;
+							after_ack_state <= WRITE_LXT973_CONTROL;
 
+						end if;
+					when WRITE_LXT973_CONTROL =>
+						-- the advertisement written above takes effect with
+						-- this (re)start of the auto-negotiation
+						register_address  <= CONTROL_REG;
+						miim_data_write_o <= control_register_to_data(control_register_lxt973);
+						miim_req_o        <= '1';
+						miim_we_o         <= '1';
+						if miim_ack_i = '1' then
+							miim_req_o      <= '0';
+							init_done       <= TRUE;
+							state           <= WAIT_ACK_LOW;
+							after_ack_state <= WAIT_POLL;
 						end if;
 					when WRITE_SOFTRESET =>
 						-- Reset the PHY to apply the autonegotiation values
